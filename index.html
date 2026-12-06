@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#176b57">
+  <meta name="description" content="Offline-capable pharmaceutical powder flow property calculator.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png" type="image/png">
+  <title>Geofrey's Powder Flow Property Calculator</title>
+  <style>
+    :root { color-scheme: light; --bg:#f3f7f5; --surface:#fff; --ink:#17231f; --muted:#5d6b65; --line:#dce6e1; --accent:#176b57; --accent2:#e4f3ed; --danger:#a52a2a; --shadow:0 4px 18px rgba(25,55,43,.07); }
+    [data-theme="dark"] { color-scheme:dark; --bg:#101815; --surface:#19241f; --ink:#edf5f0; --muted:#b0c0b7; --line:#34443c; --accent:#75c9a8; --accent2:#233d32; --danger:#ff9292; --shadow:0 4px 18px rgba(0,0,0,.2); }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    header { background:var(--surface); border-bottom:1px solid var(--line); padding:20px 16px 16px; }
+    .top { max-width:760px; margin:auto; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+    h1 { font-size:1.28rem; line-height:1.25; margin:0 0 5px; letter-spacing:-.02em; }
+    .sub { margin:0; color:var(--muted); font-size:.9rem; }
+    main { max-width:760px; padding:16px; margin:auto; }
+    section { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:17px; margin:0 0 16px; box-shadow:var(--shadow); }
+    h2 { font-size:1.08rem; margin:0 0 4px; }
+    .hint { color:var(--muted); margin:0 0 15px; font-size:.88rem; }
+    .fields { display:grid; grid-template-columns:1fr; gap:12px; }
+    label { display:block; font-size:.92rem; font-weight:650; margin-bottom:5px; }
+    input { width:100%; min-height:50px; padding:12px 13px; border:1px solid var(--line); border-radius:11px; background:var(--bg); color:var(--ink); font:inherit; font-size:1.05rem; }
+    input:focus-visible, button:focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 35%,transparent); outline-offset:2px; }
+    .actions { display:flex; gap:10px; margin-top:14px; }
+    button { border:0; border-radius:11px; padding:12px 16px; min-height:46px; font:inherit; font-weight:700; cursor:pointer; }
+    .clear { background:var(--accent2); color:var(--accent); }
+    .theme { background:var(--accent2); color:var(--accent); min-width:48px; padding:9px 12px; }
+    .error { color:var(--danger); background:color-mix(in srgb,var(--danger) 9%,var(--surface)); border-radius:10px; padding:10px 12px; margin-top:12px; font-size:.9rem; }
+    .hidden { display:none !important; }
+    .results { margin-top:17px; border-top:1px solid var(--line); padding-top:14px; }
+    .results h3 { font-size:.98rem; margin:0 0 10px; }
+    .metrics { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .metric { background:var(--bg); border:1px solid var(--line); border-radius:11px; padding:11px; min-width:0; }
+    .metric .name { display:block; color:var(--muted); font-size:.78rem; }
+    .metric strong { display:block; font-size:1.15rem; overflow-wrap:anywhere; }
+    .conclusion { margin:12px 0 0; padding:11px 12px; border-radius:10px; background:var(--accent2); font-size:.92rem; }
+    .table-wrap { overflow-x:auto; margin-top:13px; }
+    table { width:100%; border-collapse:collapse; font-size:.83rem; min-width:340px; }
+    th,td { text-align:left; padding:8px 7px; border-bottom:1px solid var(--line); }
+    th { color:var(--muted); font-weight:700; }
+    tr.match { background:var(--accent2); font-weight:750; outline:2px solid var(--accent); outline-offset:-2px; }
+    .table-title { margin:15px 0 4px; font-size:.9rem; font-weight:750; }
+    .foot { color:var(--muted); font-size:.84rem; padding:4px 2px 22px; }
+    .foot p { margin:7px 0; }
+    .tag { display:inline-block; border-radius:20px; background:var(--accent2); color:var(--accent); font-size:.75rem; font-weight:750; padding:3px 8px; margin-left:5px; }
+    @media (min-width:560px) { .fields.two { grid-template-columns:1fr 1fr; } section { padding:20px; } h1 { font-size:1.48rem; } }
+  </style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>Geofrey's Powder Flow Property Calculator</h1>
+      <p class="sub">Pharmaceutical powder testing · live calculations <span class="tag">Offline ready</span></p>
+    </div>
+    <button class="theme" id="themeToggle" type="button" aria-label="Toggle light or dark mode">◐</button>
+  </div>
+</header>
+<main>
+  <section aria-labelledby="densityTitle">
+    <h2 id="densityTitle">1. Bulk and tapped density</h2>
+    <p class="hint">Enter the powder mass and the measured bulk and tapped volumes.</p>
+    <div class="fields two">
+      <div><label for="mass">Mass (g)</label><input id="mass" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 50"></div>
+      <div><label for="bulk">Bulk volume (mL)</label><input id="bulk" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 100"></div>
+      <div><label for="tapped">Tapped volume (mL)</label><input id="tapped" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 80"></div>
+    </div>
+    <div id="densityError" class="error hidden" role="alert"></div>
+    <div class="results" id="densityResults" aria-live="polite">
+      <h3>Calculated results</h3>
+      <div class="metrics">
+        <div class="metric"><span class="name">Bulk density</span><strong id="bulkDensity">—</strong></div>
+        <div class="metric"><span class="name">Tapped density</span><strong id="tappedDensity">—</strong></div>
+        <div class="metric"><span class="name">Carr's index</span><strong id="carrValue">—</strong></div>
+        <div class="metric"><span class="name">Hausner ratio</span><strong id="hausnerValue">—</strong></div>
+      </div>
+      <div id="densityConclusions"></div>
+      <div class="table-title">Carr's index / Hausner ratio reference scale</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Carr's index (%)</th><th>Hausner ratio</th><th>Flow character</th></tr></thead>
+        <tbody id="densityTable"></tbody>
+      </table></div>
+    </div>
+    <div class="actions"><button class="clear" id="clearDensity" type="button">Clear this section</button></div>
+  </section>
+
+  <section aria-labelledby="reposeTitle">
+    <h2 id="reposeTitle">2. Angle of repose</h2>
+    <p class="hint">Enter both pile diameters and the pile height using the same unit (for example, all in cm).</p>
+    <div class="fields two">
+      <div><label for="diameter1">Diameter 1</label><input id="diameter1" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 10"></div>
+      <div><label for="diameter2">Diameter 2</label><input id="diameter2" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 10"></div>
+      <div><label for="height">Height</label><input id="height" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 3"></div>
+    </div>
+    <div id="reposeError" class="error hidden" role="alert"></div>
+    <div class="results" id="reposeResults" aria-live="polite">
+      <h3>Calculated results</h3>
+      <div class="metrics">
+        <div class="metric"><span class="name">Mean diameter</span><strong id="meanDiameter">—</strong></div>
+        <div class="metric"><span class="name">Mean radius</span><strong id="meanRadius">—</strong></div>
+        <div class="metric"><span class="name">Angle of repose</span><strong id="angleValue">—</strong></div>
+      </div>
+      <div id="reposeConclusion"></div>
+      <div class="table-title">Angle of repose reference scale</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Angle (degrees)</th><th>Flow character / interpretation</th></tr></thead>
+        <tbody id="reposeTable"></tbody>
+      </table></div>
+    </div>
+    <div class="actions"><button class="clear" id="clearRepose" type="button">Clear this section</button></div>
+  </section>
+
+  <div class="foot">
+    <p><strong>References</strong></p>
+    <p>USP General Chapter &lt;1174&gt;, <em>Powder Flow</em>; European Pharmacopoeia 2.9.36, <em>Powder Flow</em>; Carr RL, “Evaluating flow properties of solids,” <em>Chemical Engineering</em>. 1965;72:163–168.</p>
+    <p>Flow descriptions are screening interpretations of the scales entered here; actual powder behaviour depends on test conditions and material characteristics.</p>
+    <p><strong>Check against your facility's SOP before reporting results.</strong></p>
+  </div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const densityBands = [
+    { carr:"1–10", haus:"1.00–1.11", name:"Excellent", cMin:1, cMax:10, hMin:1, hMax:1.11, comment:"Flows freely." },
+    { carr:"11–15", haus:"1.12–1.18", name:"Good", cMin:11, cMax:15, hMin:1.12, hMax:1.18, comment:"Flows well." },
+    { carr:"16–20", haus:"1.19–1.25", name:"Fair", cMin:16, cMax:20, hMin:1.19, hMax:1.25, comment:"May require some assistance to flow." },
+    { carr:"21–25", haus:"1.26–1.34", name:"Passable", cMin:21, cMax:25, hMin:1.26, hMax:1.34, comment:"May hang up; assistance may be needed." },
+    { carr:"26–31", haus:"1.35–1.45", name:"Poor", cMin:26, cMax:31, hMin:1.35, hMax:1.45, comment:"Poor flow; flow assistance is likely needed." },
+    { carr:"32–37", haus:"1.46–1.59", name:"Very poor", cMin:32, cMax:37, hMin:1.46, hMax:1.59, comment:"Very poor flow." },
+    { carr:">38", haus:">1.60", name:"Very, very poor", cMin:38.0000001, cMax:Infinity, hMin:1.6000001, hMax:Infinity, comment:"Extremely poor flow." }
+  ];
+  const reposeBands = [
+    { range:"25–30°", name:"Excellent", min:25, max:30, comment:"Flows excellently." },
+    { range:"31–35°", name:"Good", min:31, max:35, comment:"Flows well." },
+    { range:"36–40°", name:"Fair", min:36, max:40, comment:"Flow aid not needed." },
+    { range:"41–45°", name:"Passable", min:41, max:45, comment:"May hang up." },
+    { range:"46–55°", name:"Poor", min:46, max:55, comment:"Must agitate or vibrate to promote flow." },
+    { range:"56–65°", name:"Very poor", min:56, max:65, comment:"Very poor flow." },
+    { range:">66°", name:"Very, very poor", min:66.0000001, max:Infinity, comment:"Extremely poor flow." }
+  ];
+  function classify(value, bands, keyMin="min", keyMax="max", excludedExact=[]) {
+    if (excludedExact.some(v => Math.abs(value-v) < 1e-10)) return null;
+    for (let i=0; i<bands.length; i++) {
+      const b = bands[i];
+      if (value >= b[keyMin] && value <= b[keyMax]) return { band:b, index:i, gap:false };
+      if (i < bands.length-1 && value > b[keyMax] && value < bands[i+1][keyMin]) {
+        return { band:bands[i+1], index:i+1, gap:true };
+      }
+    }
+    return null;
+  }
+  function fmt(n, digits=3) {
+    return Number(n.toFixed(digits)).toString();
+  }
+  function readPositive(ids, labels, errorEl) {
+    const vals = ids.map(id => $(id).value.trim());
+    if (vals.some(v => v === "")) { errorEl.textContent = "Please enter all required measurements."; errorEl.classList.remove("hidden"); return null; }
+    const nums = vals.map(Number);
+    if (nums.some(v => !Number.isFinite(v) || v <= 0)) { errorEl.textContent = "Every measurement must be a number greater than zero."; errorEl.classList.remove("hidden"); return null; }
+    errorEl.classList.add("hidden");
+    return nums;
+  }
+  function densityRows(activeCarr, activeHaus) {
+    $("densityTable").innerHTML = densityBands.map((b,i) => {
+      const active = (activeCarr === i || activeHaus === i) ? ' class="match"' : "";
+      return `<tr${active}><td>${b.carr}%</td><td>${b.haus}</td><td>${b.name}</td></tr>`;
+    }).join("");
+  }
+  function reposeRows(active) {
+    $("reposeTable").innerHTML = reposeBands.map((b,i) => `<tr${active===i?' class="match"':''}><td>${b.range}</td><td>${b.name}${b.name==="Fair"?" (aid not needed)":b.name==="Passable"?" (may hang up)":b.name==="Poor"?" (must agitate, vibrate)":""}</td></tr>`).join("");
+  }
+  function densityUpdate() {
+    const err=$("densityError");
+    const vals=readPositive(["mass","bulk","tapped"],["Mass","Bulk volume","Tapped volume"],err);
+    if (!vals) { ["bulkDensity","tappedDensity","carrValue","hausnerValue"].forEach(id=>$(id).textContent="—"); $("densityConclusions").innerHTML=""; densityRows(-1,-1); return; }
+    const [mass,bulk,tapped]=vals;
+    if (tapped > bulk) {
+      err.textContent="Tapped volume cannot be larger than bulk volume. Check the two volume readings.";
+      err.classList.remove("hidden");
+      ["bulkDensity","tappedDensity","carrValue","hausnerValue"].forEach(id=>$(id).textContent="—");
+      $("densityConclusions").innerHTML=""; densityRows(-1,-1); return;
+    }
+    const bd=mass/bulk, td=mass/tapped, carr=((bulk-tapped)/bulk)*100, haus=bulk/tapped;
+    $("bulkDensity").textContent=fmt(bd)+" g/mL";
+    $("tappedDensity").textContent=fmt(td)+" g/mL";
+    $("carrValue").textContent=fmt(carr,2)+"%";
+    $("hausnerValue").textContent=fmt(haus,3);
+    const c=classify(carr,densityBands,"cMin","cMax",[38]), h=classify(haus,densityBands,"hMin","hMax",[1.60]);
+    const conclusion=(label,result,value,unit) => {
+      if (!result) return `<p class="conclusion">Flow by ${label}: <strong>Not classified by the supplied scale</strong> (${fmt(value,2)}${unit}). This value is outside a listed band.</p>`;
+      return `<p class="conclusion">Flow by ${label}: <strong>${result.band.name}</strong>. ${result.band.comment}${result.gap?" This value falls in a gap between listed ranges, so it has been assigned to the poorer class.":""}</p>`;
+    };
+    $("densityConclusions").innerHTML=conclusion("Carr's index",c,carr,"%")+conclusion("Hausner ratio",h,haus,"");
+    densityRows(c?c.index:-1,h?h.index:-1);
+  }
+  function reposeUpdate() {
+    const err=$("reposeError");
+    const vals=readPositive(["diameter1","diameter2","height"],[],err);
+    if (!vals) { ["meanDiameter","meanRadius","angleValue"].forEach(id=>$(id).textContent="—"); $("reposeConclusion").innerHTML=""; reposeRows(-1); return; }
+    const [d1,d2,height]=vals, meanD=(d1+d2)/2, radius=(d1+d2)/4;
+    const angle=Math.atan(height/radius)*180/Math.PI;
+    $("meanDiameter").textContent=fmt(meanD);
+    $("meanRadius").textContent=fmt(radius);
+    $("angleValue").textContent=fmt(angle,2)+"°";
+    const c=classify(angle,reposeBands,"min","max",[66]);
+    if (!c) {
+      $("reposeConclusion").innerHTML=`<p class="conclusion">Flow by angle of repose: <strong>Not classified by the supplied scale</strong> (${fmt(angle,2)}°). This value is outside a listed band.</p>`;
+    } else {
+      $("reposeConclusion").innerHTML=`<p class="conclusion">Flow by angle of repose: <strong>${c.band.name}</strong>. ${c.band.comment}${c.gap?" This value falls in a gap between listed ranges, so it has been assigned to the poorer class.":""}</p>`;
+    }
+    reposeRows(c?c.index:-1);
+  }
+  ["mass","bulk","tapped"].forEach(id=>$(id).addEventListener("input",densityUpdate));
+  ["diameter1","diameter2","height"].forEach(id=>$(id).addEventListener("input",reposeUpdate));
+  $("clearDensity").addEventListener("click",()=>{ ["mass","bulk","tapped"].forEach(id=>$(id).value=""); densityUpdate(); });
+  $("clearRepose").addEventListener("click",()=>{ ["diameter1","diameter2","height"].forEach(id=>$(id).value=""); reposeUpdate(); });
+  const saved=localStorage.getItem("powder-theme");
+  if(saved==="dark") document.documentElement.dataset.theme="dark";
+  $("themeToggle").addEventListener("click",()=>{
+    const dark=document.documentElement.dataset.theme!=="dark";
+    document.documentElement.dataset.theme=dark?"dark":"light";
+    localStorage.setItem("powder-theme",dark?"dark":"light");
+  });
+  densityRows(-1,-1); reposeRows(-1);
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+  }
+})();
+</script>
+</body>
+</html>
