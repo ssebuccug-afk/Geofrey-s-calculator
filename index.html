@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#176b57">
   <meta name="description" content="Offline-capable pharmaceutical powder flow property calculator.">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icon-192.png" type="image/png">
+  <link rel="manifest" href="./geofrey-powder-flow-v2-manifest.webmanifest">
+  <link rel="icon" href="./geofrey-powder-flow-v2-icon-192.png" type="image/png">
   <title>Geofrey's Powder Flow Property Calculator</title>
   <style>
     :root { color-scheme: light; --bg:#f3f7f5; --surface:#fff; --ink:#17231f; --muted:#5d6b65; --line:#dce6e1; --accent:#176b57; --accent2:#e4f3ed; --danger:#a52a2a; --shadow:0 4px 18px rgba(25,55,43,.07); }
@@ -47,6 +47,25 @@
     .foot { color:var(--muted); font-size:.84rem; padding:4px 2px 22px; }
     .foot p { margin:7px 0; }
     .tag { display:inline-block; border-radius:20px; background:var(--accent2); color:var(--accent); font-size:.75rem; font-weight:750; padding:3px 8px; margin-left:5px; }
+
+    .record-grid { display:grid; grid-template-columns:1fr; gap:12px; }
+    .record-grid textarea { width:100%; min-height:88px; padding:12px 13px; border:1px solid var(--line); border-radius:11px; background:var(--bg); color:var(--ink); font:inherit; resize:vertical; }
+    .primary { background:var(--accent); color:white; flex:1; }
+    [data-theme="dark"] .primary { color:#102019; }
+    .secondary { background:var(--accent2); color:var(--accent); }
+    .history-tools { display:grid; grid-template-columns:1fr; gap:9px; margin:12px 0; }
+    .history-tools input { min-height:46px; }
+    .record-card { border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; background:var(--bg); }
+    .record-card h3 { margin:0 0 5px; font-size:1rem; }
+    .record-meta { color:var(--muted); font-size:.82rem; }
+    .record-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .record-actions button, .history-tools button { min-height:42px; padding:9px 12px; font-size:.88rem; }
+    .danger { color:var(--danger); background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
+    .empty-state { color:var(--muted); padding:12px 0; }
+    .small-note { color:var(--muted); font-size:.82rem; }
+    .record-actions button:disabled { opacity:.5; }
+    @media (min-width:560px) { .record-grid.two { grid-template-columns:1fr 1fr; } .history-tools { grid-template-columns:1fr auto auto; } }
+
     @media (min-width:560px) { .fields.two { grid-template-columns:1fr 1fr; } section { padding:20px; } h1 { font-size:1.48rem; } }
   </style>
 </head>
@@ -112,6 +131,42 @@
       </table></div>
     </div>
     <div class="actions"><button class="clear" id="clearRepose" type="button">Clear this section</button></div>
+  </section>
+
+
+  <section aria-labelledby="recordsTitle" id="recordSection">
+    <h2 id="recordsTitle">3. Save and manage laboratory records</h2>
+    <p class="hint">Saving is manual. Enter sample details, then save one or both completed test sections.</p>
+    <div class="record-grid two">
+      <div><label for="sampleName">Sample name</label><input id="sampleName" type="text" placeholder="e.g. Moringa leaf powder"></div>
+      <div><label for="batchNumber">Batch number</label><input id="batchNumber" type="text" placeholder="e.g. MOR-001"></div>
+      <div><label for="testDate">Test date</label><input id="testDate" type="date"></div>
+      <div><label for="analystName">Analyst's name</label><input id="analystName" type="text" placeholder="Name of analyst"></div>
+    </div>
+    <div style="margin-top:12px"><label for="remarks">Observations / remarks</label><textarea id="remarks" placeholder="Optional notes about the sample or test conditions"></textarea></div>
+    <div id="recordMessage" class="error hidden" role="status"></div>
+    <div class="actions">
+      <button class="primary" id="saveRecord" type="button">Save test record</button>
+      <button class="clear hidden" id="cancelEdit" type="button">Cancel edit</button>
+    </div>
+    <p class="small-note" id="editStatus">Records are stored on this device in this browser. Export backups regularly.</p>
+  </section>
+
+  <section aria-labelledby="historyTitle">
+    <h2 id="historyTitle">4. Saved test history</h2>
+    <p class="hint">Search by sample, batch number, analyst, remarks or date.</p>
+    <div class="history-tools">
+      <input id="historySearch" type="search" placeholder="Search saved records…" aria-label="Search saved records">
+      <button class="secondary" id="exportCsv" type="button">Export CSV</button>
+      <button class="secondary" id="backupData" type="button">Backup JSON</button>
+    </div>
+    <div class="history-tools">
+      <button class="secondary" id="restoreData" type="button">Restore backup</button>
+      <input id="backupFile" type="file" accept="application/json,.json" aria-label="Choose backup JSON file">
+    </div>
+    <p class="small-note">CSV is suitable for opening in spreadsheet applications. JSON backup preserves records for restoring them later.</p>
+    <div id="historyCount" class="small-note" aria-live="polite">Loading saved records…</div>
+    <div id="historyList"></div>
   </section>
 
   <div class="foot">
@@ -226,9 +281,166 @@
     document.documentElement.dataset.theme=dark?"dark":"light";
     localStorage.setItem("powder-theme",dark?"dark":"light");
   });
+
+  // Local record storage using IndexedDB (works offline).
+  const DB_NAME = "geofrey-powder-flow-records";
+  const DB_VERSION = 1;
+  let editingId = null;
+  let dbPromise;
+  const today = new Date();
+  $("testDate").value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve,reject) => {
+      if (!("indexedDB" in window)) { reject(new Error("This browser does not support local record storage.")); return; }
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains("records")) {
+          const store = database.createObjectStore("records", { keyPath:"id", autoIncrement:true });
+          store.createIndex("date", "date", { unique:false });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open the local database."));
+    });
+    return dbPromise;
+  }
+  async function storeRequest(mode, action, value) {
+    const database = await openDB();
+    return new Promise((resolve,reject) => {
+      const tx = database.transaction("records", mode);
+      const store = tx.objectStore("records");
+      const req = action === "getAll" ? store.getAll() : action === "get" ? store.get(value) : action === "put" ? store.put(value) : action === "delete" ? store.delete(value) : store.add(value);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("The database request failed."));
+      tx.onerror = () => reject(tx.error || new Error("Could not save the record."));
+    });
+  }
+  const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  function currentMeasurements() {
+    const record = { density:null, repose:null };
+    const d = ["mass","bulk","tapped"].map(id => $(id).value.trim());
+    if (d.every(v=>v!=="")) {
+      const [mass,bulk,tapped]=d.map(Number);
+      if (d.every(v=>Number.isFinite(Number(v)) && Number(v)>0) && tapped<=bulk) {
+        const bd=mass/bulk, td=mass/tapped, carr=(bulk-tapped)/bulk*100, haus=bulk/tapped;
+        const c=classify(carr,densityBands,"cMin","cMax",[38]), h=classify(haus,densityBands,"hMin","hMax",[1.60]);
+        record.density={mass,bulkVolume:bulk,tappedVolume:tapped,bulkDensity:bd,tappedDensity:td,carrIndex:carr,hausnerRatio:haus,carrClass:c?.band.name||"Not classified",hausnerClass:h?.band.name||"Not classified"};
+      }
+    }
+    const r = ["diameter1","diameter2","height"].map(id => $(id).value.trim());
+    if (r.every(v=>v!=="")) {
+      const [d1,d2,height]=r.map(Number);
+      if (r.every(v=>Number.isFinite(Number(v)) && Number(v)>0)) {
+        const meanDiameter=(d1+d2)/2, meanRadius=(d1+d2)/4, angle=Math.atan(height/meanRadius)*180/Math.PI;
+        const c=classify(angle,reposeBands,"min","max",[66]);
+        record.repose={diameter1:d1,diameter2:d2,height,meanDiameter,meanRadius,angle,class:c?.band.name||"Not classified"};
+      }
+    }
+    return record;
+  }
+  function showRecordMessage(message, isError=true) {
+    const el=$("recordMessage"); el.textContent=message; el.classList.remove("hidden");
+    el.style.color=isError?"var(--danger)":"var(--accent)";
+    if (!isError) el.style.background="var(--accent2)";
+  }
+  function clearRecordMessage() { $("recordMessage").classList.add("hidden"); $("recordMessage").style.background=""; }
+  function clearEditMode() {
+    editingId=null; $("saveRecord").textContent="Save test record"; $("cancelEdit").classList.add("hidden"); $("editStatus").textContent="Records are stored on this device in this browser. Export backups regularly.";
+  }
+  async function saveCurrentRecord() {
+    clearRecordMessage();
+    const measurements=currentMeasurements();
+    if (!measurements.density && !measurements.repose) { showRecordMessage("Complete at least one test section with valid measurements before saving. Check that tapped volume is not greater than bulk volume."); return; }
+    const record={
+      sample:$("sampleName").value.trim(), batch:$("batchNumber").value.trim(), date:$("testDate").value,
+      analyst:$("analystName").value.trim(), remarks:$("remarks").value.trim(),
+      density:measurements.density, repose:measurements.repose, updatedAt:new Date().toISOString()
+    };
+    if (!record.date) { showRecordMessage("Please enter the test date."); return; }
+    try {
+      if (editingId!==null) { record.id=editingId; await storeRequest("readwrite","put",record); showRecordMessage("Record updated successfully.",false); }
+      else { record.createdAt=new Date().toISOString(); await storeRequest("readwrite","add",record); showRecordMessage("Test record saved on this device.",false); }
+      clearEditMode(); await renderHistory();
+    } catch (error) { showRecordMessage(error.message || "Unable to save this record."); }
+  }
+  async function renderHistory() {
+    try {
+      const all=(await storeRequest("readonly","getAll")).sort((a,b)=>(b.date||"").localeCompare(a.date||"") || (b.id-a.id));
+      const query=$("historySearch").value.trim().toLowerCase();
+      const rows=all.filter(r=>[r.sample,r.batch,r.date,r.analyst,r.remarks].join(" ").toLowerCase().includes(query));
+      $("historyCount").textContent=`Showing ${rows.length} of ${all.length} saved record${all.length===1?"":"s"}.`;
+      if (!rows.length) { $("historyList").innerHTML='<p class="empty-state">No saved records found. Save a completed test to start your history.</p>'; return; }
+      $("historyList").innerHTML=rows.map(r=>{
+        const summaries=[];
+        if(r.density) summaries.push(`Carr's index ${fmt(r.density.carrIndex,2)}% (${r.density.carrClass}); Hausner ${fmt(r.density.hausnerRatio,3)} (${r.density.hausnerClass})`);
+        if(r.repose) summaries.push(`Angle ${fmt(r.repose.angle,2)}° (${r.repose.class})`);
+        return `<article class="record-card"><h3>${escapeHTML(r.sample||"Unnamed sample")}</h3><div class="record-meta">Date: ${escapeHTML(r.date||"—")} · Batch: ${escapeHTML(r.batch||"—")} · Analyst: ${escapeHTML(r.analyst||"—")}</div><p>${summaries.map(escapeHTML).join("<br>")}</p>${r.remarks?`<p class="record-meta">${escapeHTML(r.remarks)}</p>`:""}<div class="record-actions"><button class="secondary" type="button" data-edit="${r.id}">Edit</button><button class="danger" type="button" data-delete="${r.id}">Delete</button></div></article>`;
+      }).join("");
+      $("historyList").querySelectorAll("[data-edit]").forEach(btn=>btn.addEventListener("click",()=>editRecord(Number(btn.dataset.edit))));
+      $("historyList").querySelectorAll("[data-delete]").forEach(btn=>btn.addEventListener("click",()=>deleteRecord(Number(btn.dataset.delete))));
+    } catch(error) { $("historyCount").textContent="Local storage is unavailable: "+(error.message||"unknown error"); }
+  }
+  async function editRecord(id) {
+    const r=await storeRequest("readonly","get",id); if(!r) return;
+    editingId=id;
+    $("sampleName").value=r.sample||""; $("batchNumber").value=r.batch||""; $("testDate").value=r.date||""; $("analystName").value=r.analyst||""; $("remarks").value=r.remarks||"";
+    ["mass","bulk","tapped"].forEach((id,i)=>$(id).value=r.density?[r.density.mass,r.density.bulkVolume,r.density.tappedVolume][i]:"");
+    ["diameter1","diameter2","height"].forEach((id,i)=>$(id).value=r.repose?[r.repose.diameter1,r.repose.diameter2,r.repose.height][i]:"");
+    densityUpdate(); reposeUpdate(); $("saveRecord").textContent="Update saved record"; $("cancelEdit").classList.remove("hidden"); $("editStatus").textContent=`Editing record #${id}. Change details or measurements, then update.`;
+    $("recordSection").scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  async function deleteRecord(id) {
+    if (!confirm("Delete this saved test record? This cannot be undone unless you have a backup.")) return;
+    try { await storeRequest("readwrite","delete",id); if(editingId===id) clearEditMode(); await renderHistory(); }
+    catch(error) { showRecordMessage(error.message||"Could not delete record."); }
+  }
+  function downloadFile(filename, content, type) {
+    const blob=new Blob([content],{type}); const url=URL.createObjectURL(blob); const a=document.createElement("a");
+    a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function csvCell(value) { const s=String(value??""); return '"'+s.replace(/"/g,'""')+'"'; }
+  async function exportCSV() {
+    const all=(await storeRequest("readonly","getAll")).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+    const q=$("historySearch").value.trim().toLowerCase(); const rows=all.filter(r=>[r.sample,r.batch,r.date,r.analyst,r.remarks].join(" ").toLowerCase().includes(q));
+    const headers=["Record ID","Sample name","Batch number","Test date","Analyst","Remarks","Mass (g)","Bulk volume (mL)","Tapped volume (mL)","Bulk density (g/mL)","Tapped density (g/mL)","Carr index (%)","Carr class","Hausner ratio","Hausner class","Diameter 1","Diameter 2","Height","Mean diameter","Mean radius","Angle (degrees)","Angle class"];
+    const lines=rows.map(r=>{const d=r.density||{},p=r.repose||{};return [r.id,r.sample,r.batch,r.date,r.analyst,r.remarks,d.mass,d.bulkVolume,d.tappedVolume,d.bulkDensity,d.tappedDensity,d.carrIndex,d.carrClass,d.hausnerRatio,d.hausnerClass,p.diameter1,p.diameter2,p.height,p.meanDiameter,p.meanRadius,p.angle,p.class].map(csvCell).join(",");});
+    downloadFile("geofrey-powder-flow-records.csv","\uFEFF"+[headers.map(csvCell).join(","),...lines].join("\r\n"),"text/csv;charset=utf-8");
+  }
+  async function backupJSON() {
+    const records=await storeRequest("readonly","getAll");
+    downloadFile("geofrey-powder-flow-backup.json",JSON.stringify({app:"Geofrey's Powder Flow Property Calculator",formatVersion:1,exportedAt:new Date().toISOString(),records},null,2),"application/json");
+  }
+  async function restoreJSON(file) {
+    try {
+      const data=JSON.parse(await file.text());
+      if(!data || !Array.isArray(data.records)) throw new Error("This file is not a valid calculator backup.");
+      const valid=data.records.every(r=>r && typeof r==="object" && typeof r.date==="string" && (r.density===null || typeof r.density==="object") && (r.repose===null || typeof r.repose==="object"));
+      if(!valid) throw new Error("The backup contains an invalid record.");
+      if(!confirm(`Restore ${data.records.length} record(s)? Existing records with the same IDs will be replaced; other records will be kept.`)) return;
+      const database=await openDB();
+      await new Promise((resolve,reject)=>{
+        const tx=database.transaction("records","readwrite"), store=tx.objectStore("records");
+        data.records.forEach(r=>{const copy={...r}; if(!Number.isInteger(copy.id)) delete copy.id; store.put(copy);});
+        tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error||new Error("Restore failed.")); tx.onabort=()=>reject(tx.error||new Error("Restore was cancelled."));
+      });
+      showRecordMessage(`Restored ${data.records.length} record(s).`,false); await renderHistory();
+    } catch(error) { showRecordMessage(error.message||"Could not restore this backup."); }
+    finally { $("backupFile").value=""; }
+  }
+  $("saveRecord").addEventListener("click",saveCurrentRecord);
+  $("cancelEdit").addEventListener("click",()=>{clearEditMode();clearRecordMessage();});
+  $("historySearch").addEventListener("input",renderHistory);
+  $("exportCsv").addEventListener("click",()=>exportCSV().catch(e=>showRecordMessage(e.message)));
+  $("backupData").addEventListener("click",()=>backupJSON().catch(e=>showRecordMessage(e.message)));
+  $("restoreData").addEventListener("click",()=>$("backupFile").click());
+  $("backupFile").addEventListener("change",e=>{if(e.target.files?.[0]) restoreJSON(e.target.files[0]);});
+
   densityRows(-1,-1); reposeRows(-1);
+  renderHistory();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+    window.addEventListener("load",()=>navigator.serviceWorker.register("./geofrey-powder-flow-v2-service-worker.js").catch(()=>{}));
   }
 })();
 </script>

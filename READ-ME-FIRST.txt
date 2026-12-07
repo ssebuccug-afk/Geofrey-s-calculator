@@ -1,0 +1,16 @@
+GEOFREY'S POWDER FLOW CALCULATOR — V2 FILES
+
+Upload ALL SIX files in this folder to the ROOT of your existing GitHub repository.
+
+IMPORTANT: Keep index.html named exactly index.html. GitHub Pages uses this exact filename as the website homepage. The other five files have new, distinctive names so they are easy to identify.
+
+Files to upload:
+1. index.html (homepage — required fixed name)
+2. geofrey-powder-flow-v2-manifest.webmanifest
+3. geofrey-powder-flow-v2-service-worker.js
+4. geofrey-powder-flow-v2-icon-192.png
+5. geofrey-powder-flow-v2-icon-512.png
+
+The index, manifest and service worker have already been updated to refer to these new filenames. Upload all files together and commit the changes. Do not rename them after extraction.
+
+The app stores test records in IndexedDB on the device/browser. Export a backup before clearing browser data or uninstalling.
